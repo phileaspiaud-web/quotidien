@@ -122,7 +122,7 @@ try{var old=JSON.parse(localStorage.getItem(LS_OLD));
     (old.done||[]).forEach(function(d){S.items[d.id]={id:d.id,text:d.text,cat:d.cat,created:d.created,doneAt:d.doneAt,deleted:false,updated:now}});
   }}catch(e){}
 
-var tab=(location.hash||'').slice(1)||'home', cat='sport', undo=null, undoTimer=null, status=TOKEN?'sync':'off', setMsg='';
+var tab=((location.hash||'').slice(1)||'home').replace(/^today$/,'agenda'), cat='sport', undo=null, undoTimer=null, status=TOKEN?'sync':'off', setMsg='';
 
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -151,7 +151,9 @@ var calY=new Date().getFullYear(), calM=new Date().getMonth(), selDay=key(Date.n
 function done(){return all().filter(function(i){return i.doneAt})}
 function touch(it,ch){for(var k in ch)it[k]=ch[k];it.updated=Date.now();saveLocal();queueSync();}
 function go(t){if(t==='note'&&!openNote)t='notes';if(location.hash!=='#'+t){location.hash=t}else{tab=t;render()}}
-window.addEventListener('hashchange',function(){var t=location.hash.slice(1)||'home';if(t==='note'&&!openNote)t='notes';tab=t;render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',function(){var t=location.hash.slice(1)||'home';if(t==='today')t='agenda';if(t==='note'&&!openNote)t='notes';
+  if(t==='agenda'&&tab!=='agenda'){var n0=new Date();selDay=key(n0);calY=n0.getFullYear();calM=n0.getMonth()}
+  tab=t;render();window.scrollTo(0,0)});
 function setUndo(m,fn){undo={msg:m,fn:fn};clearTimeout(undoTimer);undoTimer=setTimeout(function(){undo=null;render()},4000);}
 
 // ---- Synchro GitHub
@@ -214,12 +216,12 @@ function render(){
     var nN=notes().length, act=activeSess();
     var lastS=sessions().filter(function(x){return x.endedAt}).sort(function(a,b){return b.endedAt-a.endedAt})[0];
     var tiles=[
-      ['today','✅','À faire',T.length?T.length+' à faire':'Tout est fait','t1'],
       ['hist','🗓️','Historique',dToday?dToday+' faite'+(dToday>1?'s':'')+' aujourd\'hui':'Tes tâches faites','t2'],
       ['notes','📝','Notes',nN?nN+' note'+(nN>1?'s':''):'Aucune note','t3'],
       ['sport','💪','Sport',act?'Séance en cours':lastS?'Dernière : '+sum(lastS.sets)+' reps':'Aucune séance','t4']];
     var nP=all().filter(function(i){return !i.doneAt&&i.day&&i.day>key(Date.now())}).length;
-    tiles.splice(1,0,['agenda','📅','Agenda',nP?nP+' prévue'+(nP>1?'s':''):'Planifier un jour','t5']);
+    var nT=T.length;
+    tiles.unshift(['agenda','📅','Agenda',nT?nT+' à faire aujourd\'hui':nP?nP+' prévue'+(nP>1?'s':''):'Rien aujourd\'hui','t5']);
     h+='<div class="grid">';tiles.forEach(function(x){
       h+='<button class="tile" data-tab="'+x[0]+'"><span class="ic '+x[4]+'">'+x[1]+'</span><b>'+x[2]+'</b><small>'+esc(x[3])+'</small></button>'});
     h+='</div>';
@@ -235,19 +237,21 @@ function render(){
   }else if(tab==='agenda'){
     var first=new Date(calY,calM,1), off=(first.getDay()+6)%7, nd=new Date(calY,calM+1,0).getDate(), td=key(Date.now());
     var pend={};all().forEach(function(i){if(i.day&&!i.doneAt)pend[i.day]=1});
-    h+='<div class="calh"><button class="link" id="prevm">‹</button><b>'+first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'</b><button class="link" id="nextm">›</button></div>';
+    var late=selDay===td?all().filter(function(i){return i.day&&i.day<td&&!i.doneAt}).sort(function(a,b){return a.day<b.day?-1:a.day>b.day?1:a.created-b.created}):[];
+    var L=late.concat(dayTasks(selDay));
+    h+='<div class="dayh"><b>'+(selDay===td?"Aujourd'hui":shortDay(selDay))+'</b><span>'+L.filter(function(x){return !x.doneAt}).length+' à faire</span></div>';
+    h+='<form id="fa"><input id="ina" placeholder="Nouvelle tâche…" autocomplete="off" enterkeyhint="done"><button class="add" aria-label="Ajouter">+</button></form>';
+    if(!L.length)h+='<p class="empty">Rien de prévu ce jour-là ✨</p>';
+    else{h+='<ul>';L.forEach(function(t){
+      var lt=t.day<td&&!t.doneAt;
+      h+=t.doneAt?'<li class="task fin"><span class="check on">✓</span><span class="txt">'+esc(t.text)+'</span></li>':
+        '<li class="task"><button class="check" data-check="'+t.id+'" aria-label="Valider">✓</button><span class="txt">'+esc(t.text)+(lt?'<small class="late">En retard · prévue '+shortDay(t.day)+'</small>':'')+'</span><button class="del" data-del="'+t.id+'" aria-label="Supprimer">×</button></li>'});h+='</ul>';}
+    h+='<div class="calh" style="margin-top:28px"><button class="link" id="prevm">‹</button><b>'+first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'</b><button class="link" id="nextm">›</button></div>';
     h+='<div class="cal">';['L','M','M','J','V','S','D'].forEach(function(d){h+='<span class="wd">'+d+'</span>'});
     for(var z=0;z<off;z++)h+='<span></span>';
     for(var dd=1;dd<=nd;dd++){var k=calY+'-'+String(calM+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
       h+='<button class="cd'+(k===td?' today':'')+(k===selDay?' sel':'')+'" data-day="'+k+'">'+dd+(pend[k]?'<i></i>':'')+'</button>'}
     h+='</div>';
-    var L=dayTasks(selDay);
-    h+='<div class="dayh" style="margin-top:20px"><b>'+(selDay===td?"Aujourd'hui":shortDay(selDay))+'</b><span>'+L.filter(function(x){return !x.doneAt}).length+' à faire</span></div>';
-    h+='<form id="fa"><input id="ina" placeholder="Ajouter une tâche ce jour-là…" autocomplete="off" enterkeyhint="done"><button class="add" aria-label="Ajouter">+</button></form>';
-    if(!L.length)h+='<p class="empty">Rien de prévu ce jour-là</p>';
-    else{h+='<ul>';L.forEach(function(t){
-      h+=t.doneAt?'<li class="task fin"><span class="check on">✓</span><span class="txt">'+esc(t.text)+'</span></li>':
-        '<li class="task"><button class="check" data-check="'+t.id+'" aria-label="Valider">✓</button><span class="txt">'+esc(t.text)+'</span><button class="del" data-del="'+t.id+'" aria-label="Supprimer">×</button></li>'});h+='</ul>';}
   }else if(tab==='sport'){
     var A=activeSess(), J=justDone&&S.items[justDone];
     if(A){
@@ -386,6 +390,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden){ren
 setInterval(function(){if(!document.hidden)sync()},60000);
 window.addEventListener('online',function(){sync()});
 
+Object.keys(S.items).forEach(function(k){var i=S.items[k];if(!i.kind&&!i.day&&!i.doneAt&&!i.deleted){i.deleted=true;i.updated=Date.now()}});
 saveLocal();render();sync();
 if('serviceWorker' in navigator){
   var hadCtrl=!!navigator.serviceWorker.controller, reloaded=false;
