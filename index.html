@@ -73,8 +73,9 @@ ul{list-style:none}
 .tile .ic{position:absolute;top:16px;left:16px;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-size:24px}
 .t1{background:linear-gradient(135deg,#34c77b,#1f8f57)}.t2{background:linear-gradient(135deg,#5b8def,#3555c9)}
 .t3{background:linear-gradient(135deg,#f5c84c,#e09a1f)}.t4{background:linear-gradient(135deg,#f0645a,#c93a49)}
-.tile b{font-size:17px;font-weight:600}
+.tile b{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 .tile small{color:var(--mut);font-size:13px}
+.t6{background:linear-gradient(135deg,#3cc6c9,#1f8a9a)}
 .t5{background:linear-gradient(135deg,#a77bf3,#6c45d6)}
 .late{display:block;color:#e0675e;font-size:12px;margin-top:2px}
 .calh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
@@ -141,6 +142,12 @@ function sessions(){return kind('session')}
 function activeSess(){return sessions().filter(function(x){return !x.endedAt}).sort(function(a,b){return b.created-a.created})[0]}
 function exos(){var seen={},out=[];['Pompes'].concat(kind('exo').sort(function(a,b){return a.created-b.created}).map(function(e){return e.name}),sessions().map(function(x){return x.exo}))
   .forEach(function(n){if(!n)return;var k=n.toLowerCase();if(!seen[k]){seen[k]=1;out.push(n)}});return out}
+var ICONS=[[/vid[eé]o|clip|montage|gta|twitch|tiktok|youtube/,'🎬'],[/site|web|internet/,'🌐'],[/vinted|v[eê]tement|habit|broderie|leboncoin/,'👕'],
+  [/roblox|jeu|game/,'🎮'],[/claude|\bia\b|optimis/,'🤖'],[/sport|muscu|pompe|course \d|running|abdo/,'💪'],[/trading|bourse|crypto|bitcoin/,'📈'],
+  [/argent|budget|d[eé]pense|€|banque/,'💰'],[/courses|liste|achat|magasin/,'🛒'],[/id[eé]e/,'💡'],[/ebook|livre|lecture|kdp/,'📚'],
+  [/business|travail|boulot|client|garonne/,'💼'],[/musique|son\b/,'🎵'],[/voyage|vacances/,'✈️'],[/cuisine|recette|repas/,'🍳']];
+function noteIcon(t){t=(t||'').toLowerCase();for(var i=0;i<ICONS.length;i++)if(ICONS[i][0].test(t))return ICONS[i][1];return '📝'}
+function noteColor(id){var h=0;for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;return ['t1','t2','t3','t4','t5','t6'][h%6]}
 function sum(a){return (a||[]).reduce(function(x,y){return x+y},0)}
 var exo='Pompes', justDone=null, addingExo=false;
 function notes(){return Object.keys(S.items).map(function(k){return S.items[k]}).filter(function(i){return !i.deleted&&i.kind==='note'}).sort(function(a,b){return b.updated-a.updated})}
@@ -289,8 +296,9 @@ function render(){
       '<button class="add" aria-label="Créer">+</button></form>';
     var N=notes();
     if(!N.length)h+='<p class="empty">Aucune note pour l\'instant 📝</p>';
-    else N.forEach(function(n){var lines=(n.body||'').split('\n').map(function(x){return x.trim()}).filter(Boolean);
-      h+='<button class="note" data-open="'+n.id+'"><b>'+esc(n.title||'Sans titre')+'</b><span>'+(lines.length?esc(lines.join(' · ')):'Vide')+'</span></button>';});
+    else{h+='<div class="grid">';N.forEach(function(n){var nl=(n.body||'').split('\n').map(function(x){return x.trim()}).filter(Boolean).length;
+      h+='<button class="tile" data-open="'+n.id+'"><span class="ic '+noteColor(n.id)+'">'+noteIcon(n.title)+'</span><b>'+esc(n.title||'Sans titre')+'</b><small>'+(nl?nl+' élément'+(nl>1?'s':''):'Vide')+'</small></button>';});
+      h+='</div>';}
   }else if(tab==='note'){
     var n=S.items[openNote];
     if(!n||n.deleted){tab='notes';return render();}
