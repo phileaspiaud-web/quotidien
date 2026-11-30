@@ -85,7 +85,9 @@ ul{list-style:none}
 .cd{position:relative;aspect-ratio:1/1;border:0;border-radius:12px;background:none;color:var(--fg);font:inherit;font-size:15px;cursor:pointer}
 .cd.today{box-shadow:inset 0 0 0 1.5px var(--mut)}
 .cd.sel{background:var(--fg);color:var(--bg)}
-.cd i{position:absolute;left:50%;bottom:6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#a77bf3}
+.cd .dots{position:absolute;left:0;right:0;bottom:5px;display:flex;justify-content:center;align-items:center;gap:2px;line-height:1}
+.cd .dots i{width:5px;height:5px;border-radius:50%;background:#a77bf3}
+.cd .dots em{font-style:normal;font-size:9px;font-weight:700;color:#a77bf3}
 .task.fin .txt{color:var(--mut);text-decoration:line-through}
 .check.on{background:var(--mut);border-color:var(--mut);color:var(--bg)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
@@ -236,7 +238,7 @@ function render(){
         '<button class="del" data-del="'+t.id+'" aria-label="Supprimer">×</button></li>';});h+='</ul>';}
   }else if(tab==='agenda'){
     var first=new Date(calY,calM,1), off=(first.getDay()+6)%7, nd=new Date(calY,calM+1,0).getDate(), td=key(Date.now());
-    var pend={};all().forEach(function(i){if(i.day&&!i.doneAt)pend[i.day]=1});
+    var pend={};all().forEach(function(i){if(i.day&&!i.doneAt)pend[i.day]=(pend[i.day]||0)+1});
     var late=selDay===td?all().filter(function(i){return i.day&&i.day<td&&!i.doneAt}).sort(function(a,b){return a.day<b.day?-1:a.day>b.day?1:a.created-b.created}):[];
     var L=late.concat(dayTasks(selDay));
     h+='<div class="dayh"><b>'+(selDay===td?"Aujourd'hui":shortDay(selDay))+'</b><span>'+L.filter(function(x){return !x.doneAt}).length+' à faire</span></div>';
@@ -250,7 +252,7 @@ function render(){
     h+='<div class="cal">';['L','M','M','J','V','S','D'].forEach(function(d){h+='<span class="wd">'+d+'</span>'});
     for(var z=0;z<off;z++)h+='<span></span>';
     for(var dd=1;dd<=nd;dd++){var k=calY+'-'+String(calM+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
-      h+='<button class="cd'+(k===td?' today':'')+(k===selDay?' sel':'')+'" data-day="'+k+'">'+dd+(pend[k]?'<i></i>':'')+'</button>'}
+      h+='<button class="cd'+(k===td?' today':'')+(k===selDay?' sel':'')+'" data-day="'+k+'">'+dd+(pend[k]?'<span class="dots">'+'<i></i>'.repeat(Math.min(pend[k],4))+(pend[k]>4?'<em>+</em>':'')+'</span>':'')+'</button>'}
     h+='</div>';
   }else if(tab==='sport'){
     var A=activeSess(), J=justDone&&S.items[justDone];
