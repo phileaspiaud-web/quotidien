@@ -91,6 +91,16 @@ ul{list-style:none}
 .cd .dots em{font-style:normal;font-size:9px;font-weight:700;color:#a77bf3}
 .task.fin .txt{color:var(--mut);text-decoration:line-through}
 .check.on{background:var(--mut);border-color:var(--mut);color:var(--bg)}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#3cc6c9,#1f8a9a)}
+.srow{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.srow .sd{width:120px;color:var(--mut);text-transform:capitalize;font-size:13px}
+.srow .sb{flex:1;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.srow .sb i{display:block;height:100%;background:#3cc6c9}
+.srow .sn{width:78px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.lab{display:block;font-size:13px;color:var(--mut);margin:10px 0}
+.lab input{display:block;width:100%;margin-top:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:16px;padding:11px 14px;border-radius:10px;outline:none}
+.banner .btn{text-decoration:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chip{border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:14px;padding:8px 14px;border-radius:999px;cursor:pointer}
 .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -148,6 +158,22 @@ var ICONS=[[/vid[eé]o|clip|montage|gta|twitch|tiktok|youtube/,'🎬'],[/site|we
   [/business|travail|boulot|client|garonne/,'💼'],[/musique|son\b/,'🎵'],[/voyage|vacances/,'✈️'],[/cuisine|recette|repas/,'🍳']];
 function noteIcon(t){t=(t||'').toLowerCase();for(var i=0;i<ICONS.length;i++)if(ICONS[i][0].test(t))return ICONS[i][1];return '📝'}
 function noteColor(id){var h=0;for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;return ['t1','t2','t3','t4','t5','t6'][h%6]}
+function fmt(n){return Number(n||0).toLocaleString('fr-FR')}
+function stepPref(){var p=S.items['pref-steps'];return {goal:(p&&p.goal)||10000,height:(p&&p.height)||175}}
+function km(n){return (n*stepPref().height*0.415/100000).toLocaleString('fr-FR',{maximumFractionDigits:1,minimumFractionDigits:1})}
+function setStepPref(ch){var p=S.items['pref-steps'];if(!p){p=S.items['pref-steps']={id:'pref-steps',kind:'pref',created:Date.now(),deleted:false,updated:0}}touch(p,ch);render()}
+function stepsPlugin(){var C=window.Capacitor;if(!C)return null;
+  var nat=C.isNativePlatform?C.isNativePlatform():(C.getPlatform&&C.getPlatform()!=='web');if(!nat)return null;
+  if(C.Plugins&&C.Plugins.Steps)return C.Plugins.Steps;try{if(C.registerPlugin)return C.registerPlugin('Steps')}catch(e){}return null}
+var stepStat=null;
+function stepErr(e){var m=String((e&&(e.code||e.message))||e||'');return /UNIMPLEMENTED|not implemented/i.test(m)?{unimpl:true}:/permission/i.test(m)?{denied:true,available:true,enabled:false,permission:false}:{error:m}}
+async function pullSteps(){var P=stepsPlugin();if(!P)return;
+  try{var r=await P.getSteps();stepStat=r;var ch=false;
+    Object.keys(r.days||{}).forEach(function(d){var id='steps-'+d,it=S.items[id],n=r.days[d];
+      if(!it||it.deleted){S.items[id]={id:id,kind:'steps',day:d,steps:n,created:Date.now(),deleted:false,updated:0};touch(S.items[id],{});ch=true}
+      else if(it.steps!==n&&n>it.steps){touch(it,{steps:n});ch=true}});
+    if(tab==='steps'||tab==='home')render();
+  }catch(e){stepStat=stepErr(e);if(tab==='steps')render()}}
 function sum(a){return (a||[]).reduce(function(x,y){return x+y},0)}
 var exo='Pompes', justDone=null, addingExo=false;
 function notes(){return Object.keys(S.items).map(function(k){return S.items[k]}).filter(function(i){return !i.deleted&&i.kind==='note'}).sort(function(a,b){return b.updated-a.updated})}
@@ -162,7 +188,7 @@ function touch(it,ch){for(var k in ch)it[k]=ch[k];it.updated=Date.now();saveLoca
 function go(t){if(t==='note'&&!openNote)t='notes';if(location.hash!=='#'+t){location.hash=t}else{tab=t;render()}}
 window.addEventListener('hashchange',function(){var t=location.hash.slice(1)||'home';if(t==='today')t='agenda';if(t==='note'&&!openNote)t='notes';
   if(t==='agenda'&&tab!=='agenda'){var n0=new Date();selDay=key(n0);calY=n0.getFullYear();calM=n0.getMonth()}
-  tab=t;render();window.scrollTo(0,0)});
+  tab=t;render();window.scrollTo(0,0);if(t==='steps'||t==='home')pullSteps()});
 function setUndo(m,fn){undo={msg:m,fn:fn};clearTimeout(undoTimer);undoTimer=setTimeout(function(){undo=null;render()},4000);}
 
 // ---- Synchro GitHub
@@ -213,7 +239,7 @@ function render(){
   var title={ok:'Synchronisé',sync:'Synchronisation…',net:'Hors ligne — se synchronisera plus tard',auth:'Clé invalide ou expirée',off:'Synchro désactivée'}[status]||'';
   var h='<div class="wrap"><header><h1>Mon quotidien</h1><div class="hr"><span class="date">'+today+'</span>'+
     '<span id="st" class="st '+cls()+'" title="'+title+'"></span><button class="gear" data-tab="set" aria-label="Réglages">⚙</button></div></header>';
-  var NAMES={agenda:'Agenda',today:'À faire',hist:'Historique',notes:'Notes',sport:'Sport',set:'Réglages'};
+  var NAMES={steps:'Pas',agenda:'Agenda',today:'À faire',hist:'Historique',notes:'Notes',sport:'Sport',set:'Réglages'};
   if(tab==='home'){
     if(!TOKEN)h+='<div class="banner">Synchro entre appareils désactivée<button data-tab="set">Activer</button></div>';
     else if(status==='auth')h+='<div class="banner">Ta clé GitHub ne marche plus<button data-tab="set">Changer</button></div>';
@@ -230,6 +256,8 @@ function render(){
       ['sport','💪','Sport',act?'Séance en cours':lastS?'Dernière : '+sum(lastS.sets)+' reps':'Aucune séance','t4']];
     var nP=all().filter(function(i){return !i.doneAt&&i.day&&i.day>key(Date.now())}).length;
     var nT=T.length;
+    var stT=S.items['steps-'+key(Date.now())];
+    tiles.push(['steps','👟','Pas',(stT?fmt(stT.steps):'0')+' pas aujourd\'hui','t6']);
     tiles.unshift(['agenda','📅','Agenda',nT?nT+' à faire aujourd\'hui':nP?nP+' prévue'+(nP>1?'s':''):'Rien aujourd\'hui','t5']);
     h+='<div class="grid">';tiles.forEach(function(x){
       h+='<button class="tile" data-tab="'+x[0]+'"><span class="ic '+x[4]+'">'+x[1]+'</span><b>'+x[2]+'</b><small>'+esc(x[3])+'</small></button>'});
@@ -261,6 +289,26 @@ function render(){
     for(var dd=1;dd<=nd;dd++){var k=calY+'-'+String(calM+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
       h+='<button class="cd'+(k===td?' today':'')+(k===selDay?' sel':'')+'" data-day="'+k+'">'+dd+(pend[k]?'<span class="dots">'+'<i></i>'.repeat(Math.min(pend[k],4))+(pend[k]>4?'<em>+</em>':'')+'</span>':'')+'</button>'}
     h+='</div>';
+  }else if(tab==='steps'){
+    var pr=stepPref(), tdk=key(Date.now()), today=S.items['steps-'+tdk], nS=today?today.steps:0, pct=Math.min(100,Math.round(nS/pr.goal*100));
+    h+='<div class="res" style="padding-top:6px"><div class="tot">'+fmt(nS)+'</div><div class="sub">pas aujourd\'hui · '+km(nS)+' km</div></div>';
+    h+='<div class="bar"><i style="width:'+pct+'%"></i></div><div class="sm" style="display:flex;justify-content:space-between;margin:6px 2px 22px"><span>'+pct+' % de ton objectif</span><span>'+fmt(pr.goal)+' pas</span></div>';
+    var P=stepsPlugin(), st=stepStat;
+    if(!P)h+='<div class="banner">Le comptage se fait sur ton tel 📱 Ici tu vois tes pas synchronisés.</div>';
+    else if(st&&st.unimpl)h+='<div class="banner">Installe la nouvelle version de l\'appli pour compter tes pas<a class="btn" href="https://github.com/phileaspiaud-web/quotidien/releases/download/apk/Quotidien.apk">Télécharger</a></div>';
+    else if(st&&st.available===false)h+='<div class="banner">Ton tel n\'a pas de puce podomètre 😕</div>';
+    else if(!st)h+='<div class="banner">Vérification du compteur…</div>';
+    else if(!st.enabled||!st.permission)h+='<div class="banner">'+(st.denied?'Autorise « Activité physique » pour compter tes pas':'Comptage des pas désactivé')+'<button id="stepstart">Activer</button></div>';
+    else if(st.inVehicle)h+='<div class="banner">🚗 Transport détecté : comptage en pause</div>';
+    else h+='<div class="banner">🟢 Comptage actif · mis à jour environ chaque minute</div>';
+    var hist=kind('steps').filter(function(x){return x.day!==tdk}).sort(function(a,b){return a.day<b.day?1:-1}).slice(0,30);
+    if(hist.length){h+='<div class="dayh" style="margin-top:6px"><b>Historique</b></div>';
+      hist.forEach(function(x){var pc=Math.min(100,Math.round(x.steps/pr.goal*100));
+        h+='<div class="srow"><span class="sd">'+shortDay(x.day)+'</span><span class="sb"><i style="width:'+pc+'%"></i></span><span class="sn">'+fmt(x.steps)+(x.steps>=pr.goal?' ✅':'')+'</span></div>'});}
+    h+='<div class="dayh" style="margin-top:24px"><b>Réglages</b></div>'+
+      '<label class="lab">Objectif par jour (pas)<input id="sgoal" type="number" inputmode="numeric" value="'+pr.goal+'"></label>'+
+      '<label class="lab">Ta taille (cm) · longueur de pas : '+Math.round(pr.height*0.415)+' cm<input id="sheight" type="number" inputmode="numeric" value="'+pr.height+'"></label>'+
+      (P&&st&&st.enabled?'<button class="link" id="stepstop">Arrêter le comptage</button>':'');
   }else if(tab==='sport'){
     var A=activeSess(), J=justDone&&S.items[justDone];
     if(A){
@@ -355,6 +403,8 @@ document.addEventListener('submit',function(e){
 document.addEventListener('click',async function(e){
   var t=e.target.closest('button');if(!t)return;
   if(t.dataset.tab){setMsg='';go(t.dataset.tab);return}
+  if(t.id==='stepstart'){var SP=stepsPlugin();if(!SP)return;SP.start().then(function(){return pullSteps()}).catch(function(err){stepStat=stepErr(err);render()});return}
+  if(t.id==='stepstop'){var SP2=stepsPlugin();if(!SP2)return;SP2.stop().then(function(){return pullSteps()}).catch(function(){});return}
   if(t.dataset.day){selDay=t.dataset.day;render();return}
   if(t.id==='prevm'||t.id==='nextm'){calM+=t.id==='nextm'?1:-1;if(calM<0){calM=11;calY--}if(calM>11){calM=0;calY++}render();return}
   if(t.dataset.exo){exo=t.dataset.exo;render();return}
@@ -396,12 +446,16 @@ document.addEventListener('input',function(e){
   if(e.target.id==='nt')touch(n,{title:e.target.value});
   if(e.target.id==='nb')touch(n,{body:e.target.value});
 });
-document.addEventListener('visibilitychange',function(){if(!document.hidden){render();sync()}});
-setInterval(function(){if(!document.hidden)sync()},60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden){render();sync();pullSteps()}});
+document.addEventListener('change',function(e){
+  if(e.target.id==='sgoal'){var g=parseInt(e.target.value,10);if(g>0)setStepPref({goal:g})}
+  if(e.target.id==='sheight'){var hh=parseInt(e.target.value,10);if(hh>=100&&hh<=230)setStepPref({height:hh})}
+});
+setInterval(function(){if(!document.hidden){sync();pullSteps()}},60000);
 window.addEventListener('online',function(){sync()});
 
 Object.keys(S.items).forEach(function(k){var i=S.items[k];if(!i.kind&&!i.day&&!i.doneAt&&!i.deleted){i.deleted=true;i.updated=Date.now()}});
-saveLocal();render();sync();
+saveLocal();render();sync();pullSteps();
 if('serviceWorker' in navigator){
   var hadCtrl=!!navigator.serviceWorker.controller, reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadCtrl&&!reloaded){reloaded=true;location.reload()}});
