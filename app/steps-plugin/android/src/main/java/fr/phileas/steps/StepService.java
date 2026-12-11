@@ -36,7 +36,11 @@ public class StepService extends Service implements SensorEventListener {
         super.onCreate();
         startInForeground();
         sm = (SensorManager) getSystemService(SENSOR_SERVICE);
-        Sensor s = sm != null ? sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) : null;
+        Sensor s = null;
+        if (sm != null) {
+            if (android.os.Build.VERSION.SDK_INT >= 21) s = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR, true); // version "réveil" : aucun pas perdu écran éteint
+            if (s == null) s = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
+        }
         if (s != null) sm.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL, BATCH_US);
         isRunning = s != null;
     }

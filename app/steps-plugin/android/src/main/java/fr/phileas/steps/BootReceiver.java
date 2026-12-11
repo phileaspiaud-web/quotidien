@@ -12,6 +12,7 @@ public class BootReceiver extends BroadcastReceiver {
         try {
             ContextCompat.startForegroundService(c, new Intent(c, StepService.class));
             ActivityReceiver.register(c);
+            WatchdogReceiver.schedule(c);
         } catch (Exception ignored) { }
     }
 }

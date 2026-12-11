@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.os.Build;
+import android.os.PowerManager;
+import android.net.Uri;
+import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -43,13 +46,38 @@ public class StepsPlugin extends Plugin {
         o.put("running", StepService.isRunning);
         o.put("permission", activityGranted());
         o.put("inVehicle", StepStore.inVehicle(c));
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        o.put("batteryFree", Build.VERSION.SDK_INT < 23 || (pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName())));
         return o;
     }
 
-    @PluginMethod public void status(PluginCall call) {
+    /** Si le comptage est activé mais qu'Android l'a coupé, on le relance. */
+    private void reviveIfNeeded() {
         Context c = getContext();
-        // Si le comptage est activé mais le service a été tué, on le relance.
-        if (StepStore.isEnabled(c) && !StepService.isRunning && activityGranted() && hasSensor()) startService();
+        if (StepStore.isEnabled(c) && !StepService.isRunning && activityGranted() && hasSensor()) {
+            try { startService(); } catch (Exception ignored) { }
+        }
+    }
+
+    @PluginMethod public void status(PluginCall call) {
+        reviveIfNeeded();
+        call.resolve(statusObj());
+    }
+
+    /** Ouvre la demande Android "ne pas optimiser la batterie" pour que le compteur ne soit plus coupé. */
+    @PluginMethod public void batteryExempt(PluginCall call) {
+        Context c = getContext();
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+            } catch (Exception ignored) { }
+        }
         call.resolve(statusObj());
     }
 
@@ -68,6 +96,7 @@ public class StepsPlugin extends Plugin {
         Context c = getContext();
         ContextCompat.startForegroundService(c, new Intent(c, StepService.class));
         ActivityReceiver.register(c);
+        WatchdogReceiver.schedule(c);
     }
 
     private void doStart(PluginCall call) {
@@ -84,6 +113,7 @@ public class StepsPlugin extends Plugin {
     }
 
     @PluginMethod public void getSteps(PluginCall call) {
+        reviveIfNeeded();
         JSObject days = new JSObject();
         for (Map.Entry<String, Integer> e : StepStore.all(getContext()).entrySet()) days.put(e.getKey(), e.getValue());
         JSObject o = statusObj();

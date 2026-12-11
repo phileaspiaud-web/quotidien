@@ -299,8 +299,10 @@ function render(){
     else if(st&&st.available===false)h+='<div class="banner">Ton tel n\'a pas de puce podomètre 😕</div>';
     else if(!st)h+='<div class="banner">Vérification du compteur…</div>';
     else if(!st.enabled||!st.permission)h+='<div class="banner">'+(st.denied?'Autorise « Activité physique » pour compter tes pas':'Comptage des pas désactivé')+'<button id="stepstart">Activer</button></div>';
+    else if(!st.running)h+='<div class="banner">⚠️ Android a coupé le compteur<button id="stepstart">Relancer</button></div>';
     else if(st.inVehicle)h+='<div class="banner">🚗 Transport détecté : comptage en pause</div>';
     else h+='<div class="banner">🟢 Comptage actif · mis à jour environ chaque minute</div>';
+    if(st&&st.enabled&&st.batteryFree===false)h+='<div class="banner">🔋 Pour qu\'Android ne coupe plus le compteur, autorise-le à tourner en arrière-plan<button id="stepbat">Autoriser</button></div>';
     var hist=kind('steps').filter(function(x){return x.day!==tdk}).sort(function(a,b){return a.day<b.day?1:-1}).slice(0,30);
     if(hist.length){h+='<div class="dayh" style="margin-top:6px"><b>Historique</b></div>';
       hist.forEach(function(x){var pc=Math.min(100,Math.round(x.steps/pr.goal*100));
@@ -404,6 +406,7 @@ document.addEventListener('click',async function(e){
   var t=e.target.closest('button');if(!t)return;
   if(t.dataset.tab){setMsg='';go(t.dataset.tab);return}
   if(t.id==='stepstart'){var SP=stepsPlugin();if(!SP)return;SP.start().then(function(){return pullSteps()}).catch(function(err){stepStat=stepErr(err);render()});return}
+  if(t.id==='stepbat'){var SP3=stepsPlugin();if(!SP3||!SP3.batteryExempt)return;SP3.batteryExempt().then(function(){setTimeout(pullSteps,1500)}).catch(function(){});return}
   if(t.id==='stepstop'){var SP2=stepsPlugin();if(!SP2)return;SP2.stop().then(function(){return pullSteps()}).catch(function(){});return}
   if(t.dataset.day){selDay=t.dataset.day;render();return}
   if(t.id==='prevm'||t.id==='nextm'){calM+=t.id==='nextm'?1:-1;if(calM<0){calM=11;calY--}if(calM>11){calM=0;calY++}render();return}
