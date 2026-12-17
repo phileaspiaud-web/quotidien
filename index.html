@@ -101,6 +101,7 @@ ul{list-style:none}
 .lab{display:block;font-size:13px;color:var(--mut);margin:10px 0}
 .lab input{display:block;width:100%;margin-top:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:16px;padding:11px 14px;border-radius:10px;outline:none}
 .banner .btn{text-decoration:none}
+.t7{background:linear-gradient(135deg,#ff9a3c,#e0562b)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chip{border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:14px;padding:8px 14px;border-radius:999px;cursor:pointer}
 .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -175,6 +176,12 @@ async function pullSteps(){var P=stepsPlugin();if(!P)return;
     if(tab==='steps'||tab==='home')render();
   }catch(e){stepStat=stepErr(e);if(tab==='steps')render()}}
 function sum(a){return (a||[]).reduce(function(x,y){return x+y},0)}
+// Calories : valeurs PRUDENTES par rep pour 70 kg (on préfère sous-estimer), ajustées au poids
+var KCAL=[[/pompe|push/,0.3],[/abdo|crunch|sit.?up/,0.15],[/squat/,0.3],[/traction|pull.?up/,0.8],[/dips/,0.5],[/burpee/,1.0],[/fente|lunge/,0.3],[/jumping|jack/,0.2],[/montée|step/,0.2]];
+function kcalRate(exo){var e=(exo||'').toLowerCase();for(var i=0;i<KCAL.length;i++)if(KCAL[i][0].test(e))return KCAL[i][1];return 0.2}
+function weight(){var p=S.items['pref-body'];return (p&&p.weight)||70}
+function sessKcal(x){return Math.floor(sum(x.sets)*kcalRate(x.exo)*weight()/70)}
+function setBody(ch){var p=S.items['pref-body'];if(!p){p=S.items['pref-body']={id:'pref-body',kind:'pref',created:Date.now(),deleted:false,updated:0}}touch(p,ch);render()}
 var exo='Pompes', justDone=null, addingExo=false;
 function notes(){return Object.keys(S.items).map(function(k){return S.items[k]}).filter(function(i){return !i.deleted&&i.kind==='note'}).sort(function(a,b){return b.updated-a.updated})}
 var openNote=null;
@@ -239,7 +246,7 @@ function render(){
   var title={ok:'Synchronisé',sync:'Synchronisation…',net:'Hors ligne — se synchronisera plus tard',auth:'Clé invalide ou expirée',off:'Synchro désactivée'}[status]||'';
   var h='<div class="wrap"><header><h1>Mon quotidien</h1><div class="hr"><span class="date">'+today+'</span>'+
     '<span id="st" class="st '+cls()+'" title="'+title+'"></span><button class="gear" data-tab="set" aria-label="Réglages">⚙</button></div></header>';
-  var NAMES={steps:'Pas',agenda:'Agenda',today:'À faire',hist:'Historique',notes:'Notes',sport:'Sport',set:'Réglages'};
+  var NAMES={kcal:'Calories',steps:'Pas',agenda:'Agenda',today:'À faire',hist:'Historique',notes:'Notes',sport:'Sport',set:'Réglages'};
   if(tab==='home'){
     if(!TOKEN)h+='<div class="banner">Synchro entre appareils désactivée<button data-tab="set">Activer</button></div>';
     else if(status==='auth')h+='<div class="banner">Ta clé GitHub ne marche plus<button data-tab="set">Changer</button></div>';
@@ -257,6 +264,8 @@ function render(){
     var nP=all().filter(function(i){return !i.doneAt&&i.day&&i.day>key(Date.now())}).length;
     var nT=T.length;
     var stT=S.items['steps-'+key(Date.now())];
+    var kT=sessions().filter(function(x){return x.endedAt&&key(x.endedAt)===key(Date.now())}).reduce(function(a,x){return a+sessKcal(x)},0);
+    tiles.push(['kcal','🔥','Calories',kT+' kcal aujourd\'hui','t7']);
     tiles.push(['steps','👟','Pas',(stT?fmt(stT.steps):'0')+' pas aujourd\'hui','t6']);
     tiles.unshift(['agenda','📅','Agenda',nT?nT+' à faire aujourd\'hui':nP?nP+' prévue'+(nP>1?'s':''):'Rien aujourd\'hui','t5']);
     h+='<div class="grid">';tiles.forEach(function(x){
@@ -289,6 +298,19 @@ function render(){
     for(var dd=1;dd<=nd;dd++){var k=calY+'-'+String(calM+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0');
       h+='<button class="cd'+(k===td?' today':'')+(k===selDay?' sel':'')+'" data-day="'+k+'">'+dd+(pend[k]?'<span class="dots">'+'<i></i>'.repeat(Math.min(pend[k],4))+(pend[k]>4?'<em>+</em>':'')+'</span>':'')+'</button>'}
     h+='</div>';
+  }else if(tab==='kcal'){
+    var doneS=sessions().filter(function(x){return x.endedAt}), byDay={};
+    doneS.forEach(function(x){var k=key(x.endedAt);(byDay[k]=byDay[k]||[]).push(x)});
+    var tdk2=key(Date.now()), tdS=byDay[tdk2]||[], tot2=tdS.reduce(function(a,x){return a+sessKcal(x)},0);
+    h+='<div class="res" style="padding-top:6px"><div class="tot">'+tot2+'</div><div class="sub">kcal brûlées aujourd\'hui</div></div>';
+    if(tdS.length){var per={};tdS.forEach(function(x){per[x.exo]=(per[x.exo]||0)+sessKcal(x)});
+      h+='<div class="dayh"><b>Détail du jour</b></div>';Object.keys(per).forEach(function(e){h+='<div class="srow"><span class="sd" style="width:auto;flex:1;color:var(--fg)">'+esc(e)+'</span><span class="sn">'+per[e]+' kcal</span></div>'});}
+    else h+='<p class="empty">Aucune séance aujourd\'hui. Fais une séance dans Sport 💪</p>';
+    var days2=Object.keys(byDay).filter(function(k){return k!==tdk2}).sort().reverse().slice(0,30);
+    if(days2.length){h+='<div class="dayh" style="margin-top:22px"><b>Historique</b></div>';
+      days2.forEach(function(k){var t=byDay[k].reduce(function(a,x){return a+sessKcal(x)},0);h+='<div class="srow"><span class="sd" style="flex:1">'+shortDay(k)+'</span><span class="sn">'+t+' kcal</span></div>'});}
+    h+='<div class="dayh" style="margin-top:24px"><b>Réglages</b></div><label class="lab">Ton poids (kg)<input id="sweight" type="number" inputmode="decimal" value="'+weight()+'"></label>'+
+      '<p class="sm" style="line-height:1.5">Seulement l\'effort des exos, avec des valeurs volontairement basses pour ne pas gonfler les chiffres.</p>';
   }else if(tab==='steps'){
     var pr=stepPref(), tdk=key(Date.now()), today=S.items['steps-'+tdk], nS=today?today.steps:0, pct=Math.min(100,Math.round(nS/pr.goal*100));
     h+='<div class="res" style="padding-top:6px"><div class="tot">'+fmt(nS)+'</div><div class="sub">pas aujourd\'hui · '+km(nS)+' km</div></div>';
@@ -324,7 +346,7 @@ function render(){
     }else if(J&&!J.deleted){
       var prev=sessions().filter(function(x){return x.endedAt&&x.exo===J.exo&&x.id!==J.id&&x.endedAt<J.endedAt}).sort(function(a,b){return b.endedAt-a.endedAt})[0];
       var tot=sum(J.sets), diff=prev?tot-sum(prev.sets):null;
-      h+='<div class="res"><div class="sm">'+esc(J.exo)+'</div><div class="tot">'+tot+'</div><div class="sub">reps en '+J.sets.length+' série'+(J.sets.length>1?'s':'')+'</div>'+
+      h+='<div class="res"><div class="sm">'+esc(J.exo)+'</div><div class="tot">'+tot+'</div><div class="sub">reps en '+J.sets.length+' série'+(J.sets.length>1?'s':'')+' · 🔥 '+sessKcal(J)+' kcal</div>'+
         (diff===null?'<div class="cmp">Première séance enregistrée 🎉</div>':
           '<div class="cmp" style="color:'+(diff>0?'var(--sport)':diff<0?'#d9534f':'var(--mut)')+'">'+(diff>0?'+'+diff+' vs la dernière fois 🔥':diff<0?diff+' vs la dernière fois':'Pareil que la dernière fois')+'</div>')+
         '</div><button class="big" id="okdone">OK</button>';
@@ -339,7 +361,7 @@ function render(){
       Object.keys(gs).sort().reverse().forEach(function(k){
         h+='<div class="day"><div class="dayh"><b>'+dayLabel(k)+'</b></div>';
         gs[k].forEach(function(x){var tm=new Date(x.endedAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-          h+='<div class="done"><span class="time">'+tm+'</span><span class="txt"><b>'+esc(x.exo)+'</b> · '+sum(x.sets)+' reps<br><span class="sm">'+x.sets.join(' · ')+'</span></span><button class="del" data-sessdel="'+x.id+'" aria-label="Supprimer">×</button></div>'});
+          h+='<div class="done"><span class="time">'+tm+'</span><span class="txt"><b>'+esc(x.exo)+'</b> · '+sum(x.sets)+' reps · '+sessKcal(x)+' kcal<br><span class="sm">'+x.sets.join(' · ')+'</span></span><button class="del" data-sessdel="'+x.id+'" aria-label="Supprimer">×</button></div>'});
         h+='</div>';});}
   }else if(tab==='notes'){
     h+='<form id="fn"><input id="nn" placeholder="Nouvelle note (ex : Sport)…" autocomplete="off" enterkeyhint="done">'+
@@ -451,6 +473,7 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('visibilitychange',function(){if(!document.hidden){render();sync();pullSteps()}});
 document.addEventListener('change',function(e){
+  if(e.target.id==='sweight'){var w=parseFloat(String(e.target.value).replace(',','.'));if(w>=30&&w<=250)setBody({weight:w})}
   if(e.target.id==='sgoal'){var g=parseInt(e.target.value,10);if(g>0)setStepPref({goal:g})}
   if(e.target.id==='sheight'){var hh=parseInt(e.target.value,10);if(hh>=100&&hh<=230)setStepPref({height:hh})}
 });
